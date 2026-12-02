@@ -57,12 +57,17 @@
   .jump button {
     flex: 1; border: 0; border-radius: 999px; padding: 10px 6px; cursor: pointer;
     font: inherit; font-weight: 700; font-size: 14px; color: #fff;
+    transition: background-color .2s ease-out, color .2s ease-out;
   }
+  /* 個人レッスン／アンサンブルは切り替え式。選んでいる方だけ色が濃い */
   .jump .to-p { background: var(--p); }
   .jump .to-e { background: var(--e); }
+  .jump .to-p[aria-selected="false"] { background: var(--p-tint); color: var(--p-deep); }
+  .jump .to-e[aria-selected="false"] { background: var(--e-tint); color: var(--e-deep); }
+  .jump button[aria-selected="false"] .ripple { background: rgba(58, 51, 48, .14); }
 
   section.sec { --c: var(--p); --tint: var(--p-tint); --deep: var(--p-deep); margin-top: 26px; scroll-margin-top: 12px; }
-  section.sec.ensemble { --c: var(--e); --tint: var(--e-tint); --deep: var(--e-deep); margin-top: 44px; }
+  section.sec.ensemble { --c: var(--e); --tint: var(--e-tint); --deep: var(--e-deep); }
   .band {
     display: flex; align-items: center; gap: 12px;
     background: var(--c); color: #fff; border-radius: 18px; padding: 16px 18px; margin-bottom: 14px;
@@ -189,12 +194,12 @@
   </div>
 
   <div id="content" hidden>
-    <nav class="jump">
-      <button type="button" class="to-p" data-target="sec-p">🎹 個人レッスン</button>
-      <button type="button" class="to-e" data-target="sec-e">🎶 アンサンブル</button>
-    </nav>
+    <div class="jump" role="tablist" aria-label="レッスンの種類">
+      <button type="button" role="tab" class="to-p" id="tab-p" aria-selected="true" aria-controls="sec-p">🎹 個人レッスン</button>
+      <button type="button" role="tab" class="to-e" id="tab-e" aria-selected="false" aria-controls="sec-e">🎶 アンサンブル</button>
+    </div>
 
-    <section class="sec personal" id="sec-p">
+    <section class="sec personal" id="sec-p" role="tabpanel" aria-labelledby="tab-p">
       <div class="band">
         <div class="icon">🎹</div>
         <div><div class="en">PRIVATE LESSON</div><h2>個人レッスン</h2></div>
@@ -208,7 +213,7 @@
       </div>
     </section>
 
-    <section class="sec ensemble" id="sec-e">
+    <section class="sec ensemble" id="sec-e" role="tabpanel" aria-labelledby="tab-e" hidden>
       <div class="band">
         <div class="icon">🎶</div>
         <div><div class="en">ENSEMBLE CLASS</div><h2>アンサンブルクラス</h2></div>
@@ -362,19 +367,33 @@
   });
   // 上の鍵盤：さわると光って沈み、音が鳴る（音はさわったときだけ。iPhoneは指を離した時でないと音を出せないので click で鳴らす）
   var audio = null;
+  // ピアノらしい音：倍音を重ねた波を、こつんと立ち上げて長く減衰させる（弦2本ぶんを少しずらして重ねる）
+  var wave = null;
   function tone(freq) {
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       if (!audio) audio = new AC();
       if (audio.state === 'suspended') audio.resume();
-      var t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
-      o.type = 'triangle'; o.frequency.value = freq;
+      if (!wave) {
+        var amp = [0, 1, .62, .34, .22, .14, .09, .06, .04, .025, .015];
+        wave = audio.createPeriodicWave(new Float32Array(amp.length), new Float32Array(amp));
+      }
+      var t = audio.currentTime, g = audio.createGain(), f = audio.createBiquadFilter();
+      f.type = 'lowpass'; f.Q.value = 0.6;
+      f.frequency.setValueAtTime(Math.min(freq * 9, 9000), t);
+      f.frequency.exponentialRampToValueAtTime(freq * 2.2, t + 0.9);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.22, t + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
-      o.connect(g); g.connect(audio.destination);
-      o.start(t); o.stop(t + 0.75);
+      g.gain.exponentialRampToValueAtTime(0.24, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.1, t + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.03, t + 1.1);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+      [0, 2.5].forEach(function (cents) {
+        var o = audio.createOscillator();
+        o.setPeriodicWave(wave); o.frequency.value = freq; o.detune.value = cents;
+        o.connect(f); o.start(t); o.stop(t + 2.5);
+      });
+      f.connect(g); g.connect(audio.destination);
     } catch (e) {}
   }
   var kb = document.getElementById('kb');
@@ -406,11 +425,27 @@
     })
     .catch(function () { clearTimeout(timer); show('error'); });
 
-  document.querySelectorAll('.jump button').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      document.getElementById(btn.getAttribute('data-target')).scrollIntoView({ behavior: 'smooth' });
+  // 個人レッスン／アンサンブルの切り替え（1ページに続けて並べない）
+  var tabs = [document.getElementById('tab-p'), document.getElementById('tab-e')];
+  function select(tab, focus) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (focus) tab.focus();
+    // 出てきた側の日にちを、ふわっと出す
+    try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { select(t, false); });
+    t.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); select(tabs[1 - i], true); }
     });
   });
+  // #ensemble を付けたリンクで開くと、アンサンブルの方から始まる
+  select(/^#(ensemble|sec-e)$/.test(location.hash) ? tabs[1] : tabs[0], false);
 })();
 </script>
 </body>
