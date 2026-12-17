@@ -131,11 +131,12 @@
     .works-cta { display:inline-block; margin-top:18px; padding:14px 28px; background:rgba(226,103,78,.16); border:1px solid rgba(226,103,78,.7); border-radius:8px; color:#fff; font-size:13px; font-weight:600; letter-spacing:.12em; transition:background .2s; }
     .works-cta:hover { background:rgba(226,103,78,.32); }
 
-    .two-col { display:grid; grid-template-columns:1fr 1fr; gap:clamp(24px,5vw,64px); }
-    .link-list a,.media-list a { display:grid; grid-template-columns:150px 1fr auto; gap:16px; align-items:center; padding:15px 0; border-bottom:1px solid var(--line); font-size:13.5px; }
+    /* 公式リンクと掲載は縦に並べる（2026-12-17：横2列だとPCで1列が狭く、説明文が4〜5行に折れていた） */
+    .two-col { display:grid; grid-template-columns:minmax(0,1fr); row-gap:clamp(56px,8vw,96px); }
+    .link-list a,.media-list a { display:grid; grid-template-columns:200px minmax(0,1fr) auto; gap:24px; align-items:center; padding:15px 0; border-bottom:1px solid var(--line); font-size:13.5px; }
     .link-list strong,.media-list small { font-size:13px; font-weight:800; letter-spacing:.04em; }
     .link-list span,.media-list span { color:var(--muted); }
-    .link-list em,.media-list em { color:#8e8e93; font-size:12px; font-style:normal; letter-spacing:.02em; text-align:right; }
+    .link-list em,.media-list em { color:#8e8e93; font-size:12px; font-style:normal; letter-spacing:.02em; text-align:right; white-space:nowrap; }
     .link-list a:hover strong,.media-list a:hover small { color:var(--coral); }
     .link-list a:hover span,.media-list a:hover span { color:var(--text); }
 
@@ -145,7 +146,7 @@
     footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; padding:34px clamp(16px,5vw,48px); border-top:1px solid var(--line); color:#8a8a8e; font-size:11px; letter-spacing:.08em; }
     footer strong { color:var(--text); font-size:13px; font-weight:800; letter-spacing:.14em; }
 
-    @media (max-width:860px) { .two-col { grid-template-columns:1fr; } }
+    @media (max-width:860px) { .link-list a,.media-list a { grid-template-columns:180px minmax(0,1fr) auto; gap:16px; } }
     @media (max-width:760px) {
       .profile-content,.works-content { grid-template-columns:1fr; }
       .profile-content img,.works-content img { max-width:420px; margin:0 auto; }
